@@ -1007,11 +1007,13 @@ void Temperature::factory_reset() {
               else if (ELAPSED(ms, temp_change_ms)) {                 // Watch timer expired
                 TERN_(SOVOL_SV06_RTS, rts.gotoPageBeep(ID_KillHeat_L, ID_KillHeat_D));
                 _TEMP_ERROR(heater_id, FPSTR(str_t_heating_failed), MSG_ERR_HEATING_FAILED, current_temp);
+                break; /// MarlinBio: the error no longer halts the machine, so abort the autotune.
               }
             }
             else if (current_temp < target - (MAX_OVERSHOOT_PID_AUTOTUNE)) { // Heated, then temperature fell too far?
               TERN_(SOVOL_SV06_RTS, rts.gotoPageBeep(ID_KillRunaway_L, ID_KillRunaway_D));
               _TEMP_ERROR(heater_id, FPSTR(str_t_thermal_runaway), MSG_ERR_THERMAL_RUNAWAY, current_temp);
+              break; /// MarlinBio: the error no longer halts the machine, so abort the autotune.
             }
           }
         #endif
@@ -1613,121 +1615,66 @@ int16_t Temperature::getHeaterPower(const heater_id_t heater_id) {
 //
 
 /**
- * Loud Kill
- * @brief  Produce a loud alarm, park the head, "kill" the machine
- *         in response to a temperature error, e.g., a thermal runaway.
- * @param  lcd_msg:  The message to display on the LCD
- * @param  heater_id:  The heater that caused the error
- */
-inline void loud_kill(FSTR_P const lcd_msg, const heater_id_t heater_id) {
-  marlin_state = MarlinState::MF_KILLED;
-  thermalManager.disable_all_heaters();
-  #if HAS_BEEPER
-    for (uint8_t i = 20; i--;) {
-      hal.watchdog_refresh();
-      buzzer.click(25);
-      delay(80);
-      hal.watchdog_refresh();
-    }
-    buzzer.on();
-  #endif
-  #if ENABLED(NOZZLE_PARK_FEATURE)
-    if (!homing_needed_error()) {
-      nozzle.park(0);
-      planner.synchronize();
-    }
-  #endif
-
-  #define _FSTR_BED(h)     TERN(HAS_HEATED_BED,     (h) == H_BED      ? GET_TEXT_F(MSG_BED) :,)
-  #define _FSTR_CHAMBER(h) TERN(HAS_HEATED_CHAMBER, (h) == H_CHAMBER  ? GET_TEXT_F(MSG_CHAMBER) :,)
-  #define _FSTR_COOLER(h)  TERN(HAS_COOLER,         (h) == H_COOLER   ? GET_TEXT_F(MSG_COOLER) :,)
-  #define _FSTR_E(h,N)     TERN(HAS_HOTEND,        ((h) == N && (HOTENDS) > N) ? F(STR_E##N) :,)
-  #define HEATER_FSTR(h) _FSTR_BED(h) _FSTR_CHAMBER(h) _FSTR_COOLER(h) \
-                         _FSTR_E(h,1) _FSTR_E(h,2) _FSTR_E(h,3) _FSTR_E(h,4) \
-                         _FSTR_E(h,5) _FSTR_E(h,6) _FSTR_E(h,7) F(STR_E0)
-
-  kill(lcd_msg, HEATER_FSTR(heater_id));
-}
-
-/**
  * Temperature Error
  * @brief  Handle a temperature error, e.g., a thermal runaway.
+ *
+ *         MarlinBio: Instead of killing the machine, only the offending
+ *         temperature module is switched off. A fault line is printed and
+ *         motion / G-code processing continues. The module stays disabled
+ *         until a new M104 enables it again.
+ *
  * @param  heater_id:  The heater that caused the error
- * @param  serial_msg:  The message to display on the serial console
- * @param  lcd_msg:  The message to display on the LCD
+ * @param  serial_msg:  The cause, e.g., "Heating failed"
+ * @param  lcd_msg:  The message to display on the LCD (unused)
  * @param  deg:  The detected temperature (if ERR_INCLUDE_TEMP)
  */
 void Temperature::_temp_error(
   const heater_id_t heater_id, FSTR_P const serial_msg, FSTR_P const lcd_msg
   OPTARG(ERR_INCLUDE_TEMP, const celsius_float_t deg)
 ) {
-  #if BOGUS_TEMPERATURE_GRACE_PERIOD
-    #define HAS_BOGUS_TEMPERATURE_GRACE_PERIOD 1
+  UNUSED(lcd_msg);
+
+  heater_id_t real_heater_id = heater_id;
+  #if HAS_TEMP_REDUNDANT
+    if (heater_id == H_REDUNDANT)
+      real_heater_id = (heater_id_t)HEATER_ID(TEMP_SENSOR_REDUNDANT_TARGET);
   #endif
-  static uint8_t killed = 0;
 
-  if (IsRunning() && killed == TERN(HAS_BOGUS_TEMPERATURE_GRACE_PERIOD, 2, 0)) {
-    SERIAL_ERROR_START();
-    SERIAL_ECHO(serial_msg);
-    SERIAL_ECHOPGM(STR_STOPPED_HEATER);
-
-    heater_id_t real_heater_id = heater_id;
-
-    #if HAS_TEMP_REDUNDANT
-      if (heater_id == H_REDUNDANT) {
-        SERIAL_ECHOPGM(STR_REDUNDANT); // print redundant and cascade to print target, too.
-        real_heater_id = (heater_id_t)HEATER_ID(TEMP_SENSOR_REDUNDANT_TARGET);
-      }
-    #endif
-
-    switch (real_heater_id) {
-      OPTCODE(HAS_TEMP_COOLER,  case H_COOLER:  SERIAL_ECHOPGM(STR_COOLER);         break)
-      OPTCODE(HAS_TEMP_PROBE,   case H_PROBE:   SERIAL_ECHOPGM(STR_PROBE);          break)
-      OPTCODE(HAS_TEMP_BOARD,   case H_BOARD:   SERIAL_ECHOPGM(STR_MOTHERBOARD);    break)
-      OPTCODE(HAS_TEMP_SOC,     case H_SOC:     SERIAL_ECHOPGM(STR_SOC);            break)
-      OPTCODE(HAS_TEMP_CHAMBER, case H_CHAMBER: SERIAL_ECHOPGM(STR_HEATER_CHAMBER); break)
-      OPTCODE(HAS_TEMP_BED,     case H_BED:     SERIAL_ECHOPGM(STR_HEATER_BED);     break)
-      default:
-        if (real_heater_id >= 0) SERIAL_ECHO(C('E'), real_heater_id);
-    }
-    #if ENABLED(ERR_INCLUDE_TEMP)
-      SERIAL_ECHOLNPGM(STR_DETECTED_TEMP_B, deg, STR_DETECTED_TEMP_E);
-    #else
-      SERIAL_EOL();
-    #endif
-  }
-
-  disable_all_heaters(); // always disable (even for bogus temp)
+  // Switch off only the module that failed.
+  #if HAS_HOTEND
+    if (real_heater_id >= 0 && real_heater_id < HOTENDS)
+      disable_heater(real_heater_id);
+  #endif
+  #if HAS_HEATED_BED
+    if (real_heater_id == H_BED) { setTargetBed(0); temp_bed.soft_pwm_amount = 0; WRITE_HEATER_BED(LOW); }
+  #endif
+  #if HAS_HEATED_CHAMBER
+    if (real_heater_id == H_CHAMBER) { setTargetChamber(0); temp_chamber.soft_pwm_amount = 0; WRITE_HEATER_CHAMBER(LOW); }
+  #endif
+  #if HAS_COOLER
+    if (real_heater_id == H_COOLER) { setTargetCooler(0); temp_cooler.soft_pwm_amount = 0; WRITE_HEATER_COOLER(LOW); }
+  #endif
   hal.watchdog_refresh();
 
-  #if HAS_BOGUS_TEMPERATURE_GRACE_PERIOD
-
-    // During boot the temperature may be unreliable, so when killed ==
-    //  0: Set the expire time
-    //  1: Check the expiration time has elapsed
-    //  2: Kill the machine
-    // >2: Do nothing
-    const millis_t ms = millis();
-    static millis_t expire_ms;
-    switch (killed) {
-      case 0:
-        expire_ms = ms + BOGUS_TEMPERATURE_GRACE_PERIOD;
-        ++killed;
-        break;
-      case 1:
-        if (ELAPSED(ms, expire_ms)) ++killed;
-        break;
-      case 2:
-        loud_kill(lcd_msg, heater_id);
-        ++killed;
-        break;
-    }
-
-  #else
-
-    if (!killed) { killed = 1; loud_kill(lcd_msg, heater_id); }
-
+  // "Error:Heater HE1 failed (Heating failed, 23.4C)"
+  SERIAL_ERROR_START();
+  SERIAL_ECHOPGM("Heater ");
+  switch (real_heater_id) {
+    OPTCODE(HAS_TEMP_COOLER,  case H_COOLER:  SERIAL_ECHOPGM(STR_COOLER);         break)
+    OPTCODE(HAS_TEMP_PROBE,   case H_PROBE:   SERIAL_ECHOPGM(STR_PROBE);          break)
+    OPTCODE(HAS_TEMP_BOARD,   case H_BOARD:   SERIAL_ECHOPGM(STR_MOTHERBOARD);    break)
+    OPTCODE(HAS_TEMP_SOC,     case H_SOC:     SERIAL_ECHOPGM(STR_SOC);            break)
+    OPTCODE(HAS_TEMP_CHAMBER, case H_CHAMBER: SERIAL_ECHOPGM(STR_HEATER_CHAMBER); break)
+    OPTCODE(HAS_TEMP_BED,     case H_BED:     SERIAL_ECHOPGM(STR_HEATER_BED);     break)
+    default:
+      if (real_heater_id >= 0) SERIAL_ECHO(F("HE"), real_heater_id);
+  }
+  SERIAL_ECHOPGM(" failed (");
+  SERIAL_ECHO(serial_msg);
+  #if ENABLED(ERR_INCLUDE_TEMP)
+    SERIAL_ECHO(F(", "), deg, F("C"));
   #endif
+  SERIAL_ECHOLNPGM(")");
 }
 
 /**
@@ -2059,9 +2006,9 @@ void Temperature::mintemp_error(const heater_id_t heater_id OPTARG(ERR_INCLUDE_T
             TERN_(DWIN_CREALITY_LCD, dwinPopupTemperature(0));
             TERN_(EXTENSIBLE_UI, ExtUI::onHeatingError(e));
             if (thermalManager.temp_hotend[e].type == hotend_info_t::deviceType::cooler) {
-              _TEMP_ERROR(e, FPSTR(str_t_cooling_failed), MSG_ERR_COOLING_FAILED, temp);
+              _TEMP_ERROR(e, FPSTR(str_t_cooling_failed), MSG_ERR_COOLING_FAILED, temp_hotend[e].celsius);
             } else {
-              _TEMP_ERROR(e, FPSTR(str_t_heating_failed), MSG_ERR_HEATING_FAILED, temp);
+              _TEMP_ERROR(e, FPSTR(str_t_heating_failed), MSG_ERR_HEATING_FAILED, temp_hotend[e].celsius);
             }
           }
         #endif
