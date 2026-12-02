@@ -59,7 +59,7 @@
  * X, Y, Z, A, B, C, U, V, W, D.
  * The syringe axes (U, V, W, D) use 256 microsteps, see U_MICROSTEPS below.
  */
- #define DEFAULT_AXIS_STEPS_PER_UNIT { 200, 200, 200, 200, 200, 200, 51200, 51200, 51200, 51200 }
+ #define DEFAULT_AXIS_STEPS_PER_UNIT { 1600, 1600, 1600, 1600, 1600, 1600, 1600, 1600, 1600, 1600 }
 
 /*
  * Default max feed rate (mm/s).
@@ -67,7 +67,7 @@
  * Override with M203.
  * X, Y, Z, A, B, C, U, V, W, D.
  */
-#define DEFAULT_MAX_FEEDRATE { (600 / 60), (600 / 60), (600 / 60), (600 / 60), (600 / 60), (600 / 60), (600 / 60), (600 / 60), (600 / 60), (600 / 60) }
+#define DEFAULT_MAX_FEEDRATE { 200, 200, 200, 200, 200, 200, 200, 200, 200, 200}
 
 /*
  * Default max acceleration (mm/s^2).
@@ -75,7 +75,7 @@
  * Override with M201.
  * X, Y, Z, A, B, C, U, V, W, D.
  */
-#define DEFAULT_MAX_ACCELERATION { 500, 500, 500, 500, 500, 500, 500, 500, 500, 500 }
+#define DEFAULT_MAX_ACCELERATION { 3000, 3000, 3000, 3000, 3000, 3000, 3000, 3000, 3000, 3000 }
 
 /*
  * Default acceleration (mm/s^2).
@@ -83,11 +83,11 @@
  */
 
 // Acceleration for printing moves.
-#define DEFAULT_ACCELERATION 500
+#define DEFAULT_ACCELERATION 3000
 // Acceleration when only E is specified (unused with EXTRUDERS 0).
 #define DEFAULT_RETRACT_ACCELERATION 500
 // Acceleration for travel (non printing) moves.
-#define DEFAULT_TRAVEL_ACCELERATION 500
+#define DEFAULT_TRAVEL_ACCELERATION 3000
 
 /*
  * Axis naming.
@@ -191,7 +191,7 @@
 
 // Homing speeds (mm/min).
 // X, Y, Z, A, B, C, U, V, W, D.
-#define HOMING_FEEDRATE_MM_M { 300, 300, 300, 300, 300, 300, 300, 300, 300, 300 }
+#define HOMING_FEEDRATE_MM_M { 200, 200, 200, 200, 200, 200, 200, 200, 200, 200 }
 
 // This validates that the endstops are triggered on homing moves.
 // Disable this if the kill on failed homing becomes a nuisance.
@@ -252,16 +252,16 @@
 #define CONSTANT_EXTRUSION_DEFAULT_ON
 
 // The inner diameter of the syringe in mm.
-#define SYRINGE_INNER_DIAMETER { 4.78, 4.78, 4.78 }
+#define SYRINGE_INNER_DIAMETER { 4.78, 4.78, 4.78, 4.78 }
 
 // The inner diameter of the needle in mm.
-#define NEEDLE_INNER_DIAMETER { 0.838, 0.838, 0.838 }
+#define NEEDLE_INNER_DIAMETER { 0.838, 0.838, 0.838, 0.838 }
 
 // The coefficient to scale the extrusion rate.
-#define EXTRUSION_COEFFICIENT { 2.0, 2.0, 2.0 }
+#define EXTRUSION_COEFFICIENT { 2.0, 2.0, 2.0, 2.0 }
 
 // The distance to pressurize/depressurize the syringe before/after printing in mm.
-#define PRESSURIZATION_LENGTH { 0.5, 0.5, 0.5 }
+#define PRESSURIZATION_LENGTH { 0.5, 0.5, 0.5, 0.5 }
 
 /*
  * This enables the use of mixing materials together using a mixing module or printhead to extrude
@@ -449,17 +449,17 @@
    *   E.g., if x_MICROSTEPS is set to 16, then one step pulse is equal to 1/16th of a full step.
    *   If this is changed, DEFAULT_AXIS_STEPS_PER_UNIT needs to be multiplied accordingly.
    */
-  #define X_CURRENT       600
-  #define X_CURRENT_HOME  450
-  #define X_MICROSTEPS    0
+  #define X_CURRENT       500
+  #define X_CURRENT_HOME  360
+  #define X_MICROSTEPS    8
 
-  #define Y_CURRENT       600
-  #define Y_CURRENT_HOME  450
-  #define Y_MICROSTEPS    0
+  #define Y_CURRENT       500
+  #define Y_CURRENT_HOME  360
+  #define Y_MICROSTEPS    8
 
-  #define Z_CURRENT       600
-  #define Z_CURRENT_HOME  450
-  #define Z_MICROSTEPS    0
+  #define Z_CURRENT       500
+  #define Z_CURRENT_HOME  360
+  #define Z_MICROSTEPS    8
 
   // A, B, C: additional Z-style axes.
   #define I_CURRENT       Z_CURRENT
@@ -477,20 +477,20 @@
   // U, V, W, D: syringe axes. High microsteps allow for smoother extrusion.
   // If U_MICROSTEPS is changed, update DEFAULT_AXIS_STEPS_PER_UNIT accordingly.
   #define U_CURRENT       500
-  #define U_CURRENT_HOME  U_CURRENT
-  #define U_MICROSTEPS    256
+  #define U_CURRENT_HOME  360
+  #define U_MICROSTEPS    8
 
   #define V_CURRENT       U_CURRENT
-  #define V_CURRENT_HOME  U_CURRENT_HOME
-  #define V_MICROSTEPS    U_MICROSTEPS
+  #define V_CURRENT_HOME  360
+  #define V_MICROSTEPS    8
 
   #define W_CURRENT       U_CURRENT
-  #define W_CURRENT_HOME  U_CURRENT_HOME
-  #define W_MICROSTEPS    U_MICROSTEPS
+  #define W_CURRENT_HOME  360
+  #define W_MICROSTEPS    8
 
   #define D_CURRENT       U_CURRENT
-  #define D_CURRENT_HOME  U_CURRENT_HOME
-  #define D_MICROSTEPS    U_MICROSTEPS
+  #define D_CURRENT_HOME  360
+  #define D_MICROSTEPS    8
 
   /*
    * Sensorless homing uses a feature on TMC drivers that detects when a
@@ -504,12 +504,12 @@
    */
   #define SENSORLESS_HOMING
   #if ENABLED(SENSORLESS_HOMING)
-    #define X_STALL_SENSITIVITY  125
-    #define Y_STALL_SENSITIVITY  125
-    #define Z_STALL_SENSITIVITY  125
-    #define I_STALL_SENSITIVITY  125 // A
-    #define J_STALL_SENSITIVITY  125 // B
-    #define K_STALL_SENSITIVITY  125 // C
+    #define X_STALL_SENSITIVITY  110
+    #define Y_STALL_SENSITIVITY  110
+    #define Z_STALL_SENSITIVITY  110
+    #define I_STALL_SENSITIVITY  110 // A
+    #define J_STALL_SENSITIVITY  110 // B
+    #define K_STALL_SENSITIVITY  110 // C
     // U, V, W, D have no DIAG input on the Max EZ and cannot use sensorless homing.
   #endif
 #endif
